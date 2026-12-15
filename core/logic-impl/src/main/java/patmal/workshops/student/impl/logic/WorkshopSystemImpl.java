@@ -40,13 +40,7 @@ public class WorkshopSystemImpl implements WorkshopSystem {
     private static final Logger log = LogManager.getLogger(WorkshopSystemImpl.class);
 
     // LinkedHashMap keeps creation order
-    private final Map<String, InstructorImpl> instructors = new LinkedHashMap<>();
-    private final Map<String, StudentImpl> students = new LinkedHashMap<>();
-    private final Map<Integer, WorkshopImpl> workshops = new LinkedHashMap<>();
-    private final Map<Integer, TeamImpl> teams = new LinkedHashMap<>();
 
-    private int nextWorkshopId = 1;
-    private int nextTeamId = 1;
 
     private final JsonExporter jsonExporter = new JsonExporter();
 
