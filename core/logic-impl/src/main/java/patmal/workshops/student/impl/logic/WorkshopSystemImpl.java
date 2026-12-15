@@ -1,328 +1,160 @@
 package patmal.workshops.student.impl.logic;
 
-import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVParser;
-import org.apache.commons.csv.CSVRecord;
-import org.apache.commons.validator.routines.EmailValidator;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 import patmal.workshops.api.logic.WorkshopSystem;
 import patmal.workshops.api.model.Instructor;
 import patmal.workshops.api.model.Student;
 import patmal.workshops.api.model.Team;
 import patmal.workshops.api.model.Workshop;
-import patmal.workshops.student.impl.logic.manager.JsonExporter;
-import patmal.workshops.student.impl.model.InstructorImpl;
-import patmal.workshops.student.impl.model.StudentImpl;
-import patmal.workshops.student.impl.model.TeamImpl;
-import patmal.workshops.student.impl.model.WorkshopImpl;
+import patmal.workshops.student.impl.logic.manager.ExportManager;
+import patmal.workshops.student.impl.logic.manager.ImportManager;
+import patmal.workshops.student.impl.logic.manager.InstructorManager;
+import patmal.workshops.student.impl.logic.manager.StudentManager;
+import patmal.workshops.student.impl.logic.manager.TeamManager;
+import patmal.workshops.student.impl.logic.manager.WorkshopManager;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 
 /**
- * Implementation of WorkshopSystem.
+ * The facade: the implementation of WorkshopSystem.
  *
- * Unknown keys policy (section 3.3): a lookup with an id that does not exist
- * returns null (getX(id)) or an empty list (getStudentsOfX(id)). No exception is thrown.
+ * It holds no rules and no data. Every call is passed to the manager of its area.
+ * The rules are in the managers, and the data is in the repository.
  */
+@Component
 public class WorkshopSystemImpl implements WorkshopSystem {
-    private static final Logger log = LogManager.getLogger(WorkshopSystemImpl.class);
 
-    // LinkedHashMap keeps creation order
+    private final InstructorManager instructorManager;
+    private final WorkshopManager workshopManager;
+    private final StudentManager studentManager;
+    private final TeamManager teamManager;
+    private final ExportManager exportManager;
+    private final ImportManager importManager;
 
-
-    private final JsonExporter jsonExporter = new JsonExporter();
-
-    public WorkshopSystemImpl() {
+    @Autowired
+    public WorkshopSystemImpl(InstructorManager instructorManager,
+                              WorkshopManager workshopManager,
+                              StudentManager studentManager,
+                              TeamManager teamManager,
+                              ExportManager exportManager,
+                              ImportManager importManager) {
+        this.instructorManager = instructorManager;
+        this.workshopManager = workshopManager;
+        this.studentManager = studentManager;
+        this.teamManager = teamManager;
+        this.exportManager = exportManager;
+        this.importManager = importManager;
     }
 
-    // ---------------- creating ----------------
+    // ---------------- instructors ----------------
 
     @Override
     public Instructor createInstructor(String id, String name, String email) {
-        if (id == null) {
-            throw rejected("Instructor id must not be null");
-        }
-        if (instructors.containsKey(id)) {
-            throw rejected("Instructor with id " + id + " already exists");
-        }
-        validateEmail(email, "instructor " + id);
-        InstructorImpl instructor = new InstructorImpl(id, name, email);
-        instructors.put(id, instructor);
-        log.info("Created instructor {} ({}, {})", id, name, email);
-        return instructor;
+        return instructorManager.createInstructor(id, name, email);
     }
-
-    @Override
-    public Student createStudent(String id, String name, String email) {
-        if (id == null) {
-            throw rejected("Student id must not be null");
-        }
-        if (students.containsKey(id)) {
-            throw rejected("Student with id " + id + " already exists");
-        }
-        validateEmail(email, "student " + id);
-        StudentImpl student = new StudentImpl(id, name, email);
-        students.put(id, student);
-        log.info("Created student {} ({}, {})", id, name, email);
-        return student;
-    }
-
-    @Override
-    public Workshop createWorkshop(String name, String description) {
-        WorkshopImpl workshop = new WorkshopImpl(nextWorkshopId, name, description);
-        workshops.put(workshop.getId(), workshop);
-        nextWorkshopId++;
-        log.info("Created workshop {} ({})", workshop.getId(), name);
-        return workshop;
-    }
-
-    @Override
-    public void associateWorkshopWithInstructor(Instructor instructor, Workshop workshop) {
-        if (instructor == null || workshop == null) {
-            throw rejected("Instructor and workshop must not be null");
-        }
-        InstructorImpl myInstructor = instructors.get(instructor.getId());
-        WorkshopImpl myWorkshop = workshops.get(workshop.getId());
-        if (myInstructor == null) {
-            throw rejected("Unknown instructor " + instructor.getId());
-        }
-        if (myWorkshop == null) {
-            throw rejected("Unknown workshop " + workshop.getId());
-        }
-
-        // if the workshop had a different instructor before - remove it from him/her
-        Instructor old = myWorkshop.getInstructor();
-        if (old != null && old != myInstructor) {
-            instructors.get(old.getId()).removeWorkshop(myWorkshop);
-        }
-
-        // update both sides of the relation
-        myWorkshop.setInstructor(myInstructor);
-        myInstructor.addWorkshop(myWorkshop);
-        log.info("Workshop {} is now given by instructor {}", myWorkshop.getId(), myInstructor.getId());
-    }
-
-    @Override
-    public Team createTeam(String name, Workshop workshop, List<String> members) {
-        // 1. validate EVERYTHING before changing anything
-        if (workshop == null) {
-            throw rejected("Workshop must not be null");
-        }
-        WorkshopImpl myWorkshop = workshops.get(workshop.getId());
-        if (myWorkshop == null) {
-            throw rejected("Unknown workshop " + workshop.getId());
-        }
-        if (members == null || members.isEmpty()) {
-            throw rejected("A team must have at least one student");
-        }
-
-        List<StudentImpl> toAdd = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (String studentId : members) {
-            if (!seen.add(studentId)) {
-                throw rejected("Student " + studentId + " is listed twice");
-            }
-            StudentImpl student = students.get(studentId);
-            if (student == null) {
-                throw rejected("Unknown student " + studentId);
-            }
-            if (student.getTeam() != null) {
-                throw rejected("Student " + studentId + " is already in a team");
-            }
-            toAdd.add(student);
-        }
-
-        // 2. everything is valid - now apply the changes
-        TeamImpl team = new TeamImpl(nextTeamId, name, myWorkshop);
-        nextTeamId++;
-        for (StudentImpl student : toAdd) {
-            team.addStudent(student);
-            student.setTeam(team);
-        }
-        teams.put(team.getId(), team);
-        log.info("Created team {} ({}) in workshop {} with students {}", team.getId(), name, myWorkshop.getId(), members);
-        return team;
-    }
-
-    // ---------------- querying ----------------
 
     @Override
     public List<Instructor> getInstructors() {
-        return new ArrayList<>(instructors.values());
+        return instructorManager.getInstructors();
     }
 
     @Override
     public Instructor getInstructor(String id) {
-        return instructors.get(id); // null if unknown
+        return instructorManager.getInstructor(id);
+    }
+
+    // ---------------- workshops ----------------
+
+    @Override
+    public Workshop createWorkshop(String name, String description) {
+        return workshopManager.createWorkshop(name, description);
     }
 
     @Override
-    public List<Student> getStudents() {
-        return new ArrayList<>(students.values());
-    }
-
-    @Override
-    public Student getStudent(String id) {
-        return students.get(id); // null if unknown
+    public void associateWorkshopWithInstructor(Instructor instructor, Workshop workshop) {
+        workshopManager.associateWorkshopWithInstructor(instructor, workshop);
     }
 
     @Override
     public List<Workshop> getWorkshops() {
-        return new ArrayList<>(workshops.values());
+        return workshopManager.getWorkshops();
     }
 
     @Override
     public Workshop getWorkshop(Integer id) {
-        return workshops.get(id); // null if unknown
+        return workshopManager.getWorkshop(id);
+    }
+
+    // ---------------- students ----------------
+
+    @Override
+    public Student createStudent(String id, String name, String email) {
+        return studentManager.createStudent(id, name, email);
     }
 
     @Override
-    public List<Team> getTeams() {
-        return new ArrayList<>(teams.values());
+    public List<Student> getStudents() {
+        return studentManager.getStudents();
     }
 
     @Override
-    public Team getTeam(Integer id) {
-        return teams.get(id); // null if unknown
+    public Student getStudent(String id) {
+        return studentManager.getStudent(id);
     }
 
     @Override
     public List<Student> getFreeStudents() {
-        List<Student> result = new ArrayList<>();
-        for (StudentImpl student : students.values()) {
-            if (student.getTeam() == null) {
-                result.add(student);
-            }
-        }
-        return result;
+        return studentManager.getFreeStudents();
     }
 
     @Override
     public List<Student> getStudentsOfInstructor(String instructorId) {
-        List<Student> result = new ArrayList<>();
-        InstructorImpl instructor = instructors.get(instructorId);
-        if (instructor == null) {
-            return result; // unknown instructor -> empty list
-        }
-        for (Workshop workshop : instructor.getWorkshops()) {
-            for (Student student : getStudentsOfWorkshop(workshop.getId())) {
-                if (!result.contains(student)) {
-                    result.add(student);
-                }
-            }
-        }
-        return result;
+        return studentManager.getStudentsOfInstructor(instructorId);
     }
 
     @Override
     public List<Student> getStudentsOfWorkshop(Integer workshopId) {
-        List<Student> result = new ArrayList<>();
-        for (TeamImpl team : teams.values()) {
-            if (team.getWorkshop().getId().equals(workshopId)) {
-                for (Student student : team.getStudents()) {
-                    if (!result.contains(student)) {
-                        result.add(student);
-                    }
-                }
-            }
-        }
-        return result; // unknown workshop -> empty list
+        return studentManager.getStudentsOfWorkshop(workshopId);
     }
 
-    // ---------------- exporting (new in API 2.0) ----------------
+    // ---------------- teams ----------------
+
+    @Override
+    public Team createTeam(String name, Workshop workshop, List<String> members) {
+        return teamManager.createTeam(name, workshop, members);
+    }
+
+    @Override
+    public List<Team> getTeams() {
+        return teamManager.getTeams();
+    }
+
+    @Override
+    public Team getTeam(Integer id) {
+        return teamManager.getTeam(id);
+    }
+
+    // ---------------- export / import ----------------
 
     @Override
     public void exportInstructorsDataToJson(File targetFileName) {
-        jsonExporter.write(targetFileName, jsonExporter.buildInstructors(getInstructors(), getTeams()));
-        log.info("Exported {} instructors to {}", instructors.size(), targetFileName);
+        exportManager.exportInstructorsDataToJson(targetFileName);
     }
 
     @Override
     public void exportStudentsDataToJson(File targetFileName) {
-        jsonExporter.write(targetFileName, jsonExporter.buildStudents(getStudents(), getTeams()));
-        log.info("Exported {} students to {}", students.size(), targetFileName);
+        exportManager.exportStudentsDataToJson(targetFileName);
     }
 
     @Override
     public void exportTeamsDataToJson(File targetFileName) {
-        jsonExporter.write(targetFileName, jsonExporter.buildTeams(getTeams()));
-        log.info("Exported {} teams to {}", teams.size(), targetFileName);
+        exportManager.exportTeamsDataToJson(targetFileName);
     }
 
-    // ---------------- importing (bonus) ----------------
-
-    /**
-     * Registers students from a UTF-8 CSV file with the header line "id,name,email".
-     * Every line is registered exactly as if createStudent had been called with its values.
-     * The import stops at the first rejected line (IllegalArgumentException); the students
-     * of the lines before it stay registered.
-     */
     @Override
     public List<Student> importStudentDataFromFile(File source) {
-        if (source == null) {
-            throw rejected("Source file must not be null");
-        }
-        List<Student> imported = new ArrayList<>();
-        // CSVFormat.DEFAULT: comma separated, values may be quoted, empty lines are ignored
-        try (Reader reader = Files.newBufferedReader(source.toPath(), StandardCharsets.UTF_8);
-             CSVParser parser = CSVFormat.DEFAULT.parse(reader)) {
-
-            Iterator<CSVRecord> lines = parser.iterator();
-            if (!lines.hasNext()) {
-                throw rejected("The file " + source + " is empty (no header line)");
-            }
-            checkHeader(lines.next(), source);
-
-            while (lines.hasNext()) {
-                CSVRecord line = lines.next();
-                if (line.size() != 3) {
-                    throw rejected("Line " + line.getRecordNumber() + " of " + source
-                            + " must have exactly 3 values (id, name, email) but has " + line.size());
-                }
-                // the same rules as createStudent: a rejected line throws and stops the import
-                imported.add(createStudent(line.get(0), line.get(1), line.get(2)));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read the file " + source, e);
-        }
-        log.info("Imported {} students from {}", imported.size(), source);
-        return imported;
-    }
-
-    private void checkHeader(CSVRecord header, File source) {
-        String first = header.size() > 0 ? header.get(0).replace("\uFEFF", "") : ""; // ignore a UTF-8 BOM
-        boolean ok = header.size() == 3
-                && first.equals("id")
-                && header.get(1).equals("name")
-                && header.get(2).equals("email");
-        if (!ok) {
-            throw rejected("Wrong header line in " + source + ": expected id,name,email");
-        }
-    }
-
-    // ---------------- helpers ----------------
-
-    /** E-mail validation with commons-validator. null, empty and blank are invalid as well. */
-    private void validateEmail(String email, String owner) {
-        if (!EmailValidator.getInstance().isValid(email)) {
-            throw rejected("Invalid e-mail address for " + owner + ": " + email);
-        }
-    }
-
-    /** Logs a rejected operation at warn level and returns the exception to throw. */
-    private IllegalArgumentException rejected(String message) {
-        log.warn("Rejected: {}", message);
-        return new IllegalArgumentException(message);
+        return importManager.importStudentDataFromFile(source);
     }
 }
