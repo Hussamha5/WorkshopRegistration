@@ -30,6 +30,12 @@
             <artifactId>model</artifactId>
         </dependency>
 
+        <!-- Main starts the Spring container itself (version from the BOM) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+
         <!-- logging: Main writes log lines (api), and the real logger is needed only to run (core) -->
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>

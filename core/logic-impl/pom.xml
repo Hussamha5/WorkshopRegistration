@@ -29,6 +29,16 @@
             <artifactId>model</artifactId>
         </dependency>
 
+        <!-- Spring container and annotations (version from the BOM in the root pom) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <!-- @PostConstruct / @PreDestroy (version from the root pom) -->
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+        </dependency>
         <!-- logging: we only write log calls here, so we need only the API -->
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>

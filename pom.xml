@@ -25,13 +25,15 @@
 
         <!-- versions of the jars we got from the lecturer -->
         <patmal.api.version>2.0</patmal.api.version>
-        <patmal.tester.version>2.0</patmal.tester.version>
+        <patmal.tester.version>3.0</patmal.tester.version>
 
         <!-- versions of third-party libraries -->
         <log4j.version>2.25.4</log4j.version>
         <commons-validator.version>1.10.1</commons-validator.version>
         <jackson.version>2.20.1</jackson.version>
         <commons-csv.version>1.14.1</commons-csv.version>
+        <spring.version>6.2.12</spring.version>
+        <jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
 
         <!-- versions of plugins -->
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
@@ -41,6 +43,21 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Spring: the BOM manages the versions of all the Spring jars -->
+            <dependency>
+                <groupId>org.springframework</groupId>
+                <artifactId>spring-framework-bom</artifactId>
+                <version>${spring.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- @PostConstruct / @PreDestroy -->
+            <dependency>
+                <groupId>jakarta.annotation</groupId>
+                <artifactId>jakarta.annotation-api</artifactId>
+                <version>${jakarta.annotation-api.version}</version>
+            </dependency>
             <!-- our own modules -->
             <dependency>
                 <groupId>patmal.workshops.student.impl</groupId>
