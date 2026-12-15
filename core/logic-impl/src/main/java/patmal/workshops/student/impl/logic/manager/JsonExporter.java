@@ -1,4 +1,4 @@
-package patmal.workshops.student.impl.logic;
+package patmal.workshops.student.impl.logic.manager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import org.springframework.stereotype.Component;
 
 /**
  * Builds the three JSON exports with Jackson.
@@ -23,6 +24,7 @@ import java.util.List;
  * are no cycles: inside a team the students are written with their own details only,
  * never with their team again.
  */
+@Component
 class JsonExporter {
 
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
