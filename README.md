@@ -85,6 +85,8 @@ The JVM system properties (`-D...`, `System.getProperties()`) are in that list b
 environment variables, and `@PropertySource` adds `application.properties` at the end of the list.
 The first source that has the key wins, so `-Dteam.max-students=2` hides the value 3 of the file.
 
+(In Windows PowerShell put the option in quotes: `java "-Dteam.max-students=2" -jar app/target/workshop-cli.jar`)
+
 ## Bonus 8.2: know when the container closes
 
 `InMemoryRepositoryManager` has a `@PreDestroy` method. When `Main` closes the container
