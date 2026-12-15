@@ -2,11 +2,12 @@ package patmal.workshops.student.impl.app;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import patmal.workshops.api.logic.WorkshopSystem;
 import patmal.workshops.api.model.Instructor;
 import patmal.workshops.api.model.Student;
 import patmal.workshops.api.model.Workshop;
-import patmal.workshops.student.impl.logic.WorkshopSystemImpl;
+import patmal.workshops.student.impl.config.WorkshopSystemConfig;
 
 import java.io.File;
 import java.io.IOException;
@@ -21,6 +22,9 @@ import java.util.List;
  * workshop-cli: creates a system with demo data and exports it to three JSON files
  * (instructors.json, students.json, teams.json) in the current folder.
  *
+ * The system is built by the Spring container (EX3): Main starts the container from
+ * WorkshopSystemConfig, takes the WorkshopSystem bean from it, and closes it at the end.
+ *
  * The demo students are imported from a CSV file:
  *   java -jar workshop-cli.jar my-students.csv   -> the students of the given file
  *   java -jar workshop-cli.jar                   -> students.csv from the resources of the jar
@@ -30,8 +34,20 @@ public class Main {
 
     public static void main(String[] args) {
         log.info("workshop-cli started");
-        WorkshopSystem system = new WorkshopSystemImpl();
 
+        // try-with-resources: the container is AutoCloseable, so it is closed at the end
+        // (and the @PreDestroy methods of the beans are called)
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(WorkshopSystemConfig.class)) {
+            WorkshopSystem system = context.getBean(WorkshopSystem.class);
+            runDemo(system, args);
+        }
+
+        log.info("workshop-cli finished");
+    }
+
+    /** The demo: demo data, CSV import, the new rules of EX3 and the three JSON files. */
+    private static void runDemo(WorkshopSystem system, String[] args) {
         // ---- instructors ----
         Instructor dana = system.createInstructor("i1", "Dana Levi", "dana.levi@univ.edu");
         Instructor yossi = system.createInstructor("i2", "Yossi Mizrahi", "yossi.mizrahi@univ.edu");
@@ -44,7 +60,7 @@ public class Main {
         system.associateWorkshopWithInstructor(dana, web);
         system.associateWorkshopWithInstructor(yossi, databases);
 
-        // ---- students: imported from a CSV file (bonus) ----
+        // ---- students: imported from a CSV file ----
         File studentsCsv = args.length > 0 ? new File(args[0]) : copyResourceToTempFile("students.csv");
         log.info("Reading the students from {}", studentsCsv);
         List<Student> imported = system.importStudentDataFromFile(studentsCsv);
@@ -58,9 +74,14 @@ public class Main {
         }
 
         // ---- teams ----
-        system.createTeam("Alpha", java, List.of("s1", "s2"));
+        // a team of 3 students. Run with -Dteam.max-students=2 and it is rejected (bonus 8.1)
+        tryCreateTeam(system, "Alpha", java, List.of("s1", "s2", "s6"));
         system.createTeam("Beta", web, List.of("s3"));
         system.createTeam("Gamma", databases, List.of("s4", "s5"));
+
+        // the new rule of EX3: a workshop without an instructor cannot take a team
+        Workshop cloud = system.createWorkshop("Cloud Computing", "Cloud basics");
+        tryCreateTeam(system, "NoInstructor", cloud, List.of("s6"));
 
         log.info("Demo data ready: {} instructors, {} workshops, {} students ({} free), {} teams",
                 system.getInstructors().size(), system.getWorkshops().size(),
@@ -75,7 +96,15 @@ public class Main {
         system.exportTeamsDataToJson(teamsFile);
 
         log.info("JSON files written to {}", instructorsFile.getAbsoluteFile().getParent());
-        log.info("workshop-cli finished");
+    }
+
+    /** Creates a team, or logs why it was rejected. */
+    private static void tryCreateTeam(WorkshopSystem system, String name, Workshop workshop, List<String> members) {
+        try {
+            system.createTeam(name, workshop, members);
+        } catch (IllegalArgumentException e) {
+            log.info("Team {} was not created: {}", name, e.getMessage());
+        }
     }
 
     /**

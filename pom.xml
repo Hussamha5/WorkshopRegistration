@@ -99,11 +99,19 @@
                 <version>${log4j.version}</version>
             </dependency>
 
-            <!-- e-mail validation -->
+            <!-- e-mail validation.
+      commons-logging is excluded: Spring brings its own logging bridge (spring-jcl),
+      and two of them on the classpath print a warning at startup -->
             <dependency>
                 <groupId>commons-validator</groupId>
                 <artifactId>commons-validator</artifactId>
                 <version>${commons-validator.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>commons-logging</groupId>
+                        <artifactId>commons-logging</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
 
             <!-- JSON -->

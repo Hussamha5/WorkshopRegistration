@@ -11,6 +11,10 @@
         <Logger name="patmal.workshops.student.impl" level="info" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
+        <!-- Spring: show the beans being created and wired (debug of the bean factory) -->
+        <Logger name="org.springframework.beans.factory.support.DefaultListableBeanFactory" level="debug" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
         <!-- all the libraries: only warnings and errors -->
         <Root level="warn">
             <AppenderRef ref="Console"/>
